@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rally Hard — ERROR 404</title><link rel="stylesheet" href="style.css">
+<h1>Rally Hard</h1><h2 id="msg">Creating a room...</h2>
+<div class="row"><section class="team Red"><h2>Red team</h2><div id="Red"></div></section>
+<section id="join"><img id="qr" alt="QR code to join"><h2>Room <span id="code"></span></h2><a id="url"></a></section>
+<section class="team Blue"><h2>Blue team</h2><div id="Blue"></div></section></div>
+<script src="/socket.io/socket.io.js"></script><script>
+const hubCode=new URLSearchParams(location.search).get('hub'),hubSocket=hubCode?io('/hub'):null;function publishHubGame(code){if(hubSocket)hubSocket.emit('game:select',{game:'tennis',code:String(code),lobbyCode:hubCode})}function returnToHub(){if(hubSocket)hubSocket.emit('game:back',{lobbyCode:hubCode});window.close();}
+
+const $=i=>document.getElementById(i),s=io();
+s.on('connect',()=>s.emit('screen',r=>{$('qr').src=r.qr;$('code').textContent=r.code;$('url').textContent=$('url').href=r.url;publishHubGame(r.code);if(hubCode){$('join').hidden=true}}));
+s.on('disconnect',()=>$('msg').textContent='Server stopped. Check the Command Prompt window.');
+s.on('state',g=>{
+  document.body.classList.toggle('play',g.phase==='play');
+  $('msg').textContent=(g.mode==='cpu'?'Vs CPU. ':'Friends. ')+(g.players.length?'Everyone presses Ready, then the host presses Start':'Scan to join');
+  for(const t of ['Red','Blue']){
+    const list=g.players.filter(p=>p.team===t).map(p=>p.name+(p.n===g.hostN?' (host)':'')+(p.ready?' ✓':'')+(p.online?'':' (reconnecting)'));
+    if(g.bot&&!list.length)list.push('Bot');
+    $(t).replaceChildren(...list.map(n=>{const d=document.createElement('div');d.className='bot';d.innerHTML='<i class="face"></i><span></span>';d.lastChild.textContent=n;return d}));
+  }
+});
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="game.js"></script>
+<button id="snd" style="position:fixed;left:8px;bottom:8px">Turn sound on</button><script src="fx.js"></script>
+<button id="hubback" onclick="returnToHub()" hidden style="position:fixed;top:10px;right:10px;z-index:20">Back to party lobby</button><script>if(new URLSearchParams(location.search).has('hub'))document.getElementById('hubback').hidden=false;</script>
+<nav style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:18px"><a href="/pool.html">Play 8-Ball</a><a href="/uno.html">Play UNO</a><a href="/blackjack.html">Play Blackjack</a></nav>
+<script src="keys.js"></script>

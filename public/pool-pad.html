@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Cue the Drama — Pool Controller</title><link rel="stylesheet" href="style.css">
+<h2 id="status">Connecting...</h2><form id="f"><input id="name" maxlength="12" placeholder="Your name" required><button>Join</button></form>
+<div id="pad" hidden><button id="go">Start / new game</button>
+<div id="aim" class="zone" style="height:24vh">Drag left or right to AIM</div>
+<label>Curve left ↔ right<br><input id="spin" type="range" min="-100" max="100" value="0" style="width:90%"></label>
+<div id="pow" class="zone" style="height:30vh">Pull DOWN for power, let go to SHOOT</div></div>
+<style>.zone{margin:10px 0;border-radius:24px;background:#0005;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}</style>
+<script src="/socket.io/socket.io.js"></script><script>
+const $=i=>document.getElementById(i),params=new URLSearchParams(location.search),code=params.get('room'),presetName=params.get('name'),s=io('/pool');
+let id,seat=null;try{id=localStorage.poolid}catch(e){}id=id||Math.random().toString(36).slice(2);try{localStorage.poolid=id}catch(e){}
+function join(){s.emit('join',{code,id,name:$('name').value},r=>{if(r.error){$('status').textContent=r.error;return}seat=r.seat;$('f').hidden=true;$('pad').hidden=false})}
+$('f').onsubmit=e=>{e.preventDefault();join()};
+s.on('connect',()=>{$('status').textContent='Join room '+code;if(seat!==null)join();else if(presetName){$('name').value=presetName;$('f').requestSubmit()}});
+s.on('closed',()=>$('status').textContent='Room closed. Scan the new QR code.');
+s.on('state',g=>{
+  if(seat===null)return;
+  $('go').hidden=!(g.players[0]?.num===seat&&(!g.started||g.winner));
+  $('status').textContent=!g.started?'Waiting to start':g.winner?g.msg:g.shooter===seat?'Your shot':'Wait for your turn';
+});
+$('go').onclick=()=>s.emit('start');
+let lx=null,from=null;
+const a=$('aim'),p=$('pow');
+a.onpointerdown=e=>{a.setPointerCapture(e.pointerId);lx=e.clientX};
+a.onpointermove=e=>{if(lx!==null){s.emit('aim',(e.clientX-lx)*.006);lx=e.clientX}};
+a.onpointerup=a.onpointercancel=()=>lx=null;
+p.onpointerdown=e=>{p.setPointerCapture(e.pointerId);from=e.clientY};
+const strength=e=>Math.max(0,Math.min(1,(e.clientY-from)/(innerHeight*.28)));
+p.onpointermove=e=>{if(from!==null)s.emit('power',strength(e))};
+p.onpointerup=e=>{if(from===null)return;const v=strength(e);from=null;if(v>.04){s.emit('shoot',v);navigator.vibrate?.(40);$('spin').value=0}};
+p.onpointercancel=()=>from=null;
+$('spin').oninput=e=>s.emit('spin',e.target.value/100);
+</script>
