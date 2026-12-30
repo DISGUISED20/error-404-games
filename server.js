@@ -1,6 +1,6 @@
 const express=require('express'),http=require('http'),os=require('os'),QR=require('qrcode');
-const app=express(),srv=http.createServer(app),io=require('socket.io')(srv),PORT=Number(process.env.PORT)||3000,rooms={};
-const publicBase=()=>String(process.env.PUBLIC_URL||`http://${lanIP()}:${PORT}`).replace(/\/$/,'');
+const app=express(),srv=http.createServer(app),io=require('socket.io')(srv),PORT=Number(process.env.PORT||3000),rooms={};
+const publicBase=(process.env.PUBLIC_URL||`http://${lanIP()}:${PORT}`).replace(/\/$/,'');
 function lanIP(){
   if(process.env.HOST_IP)return process.env.HOST_IP;
   const a=[];
@@ -15,25 +15,24 @@ function lanIP(){
 }
 app.use((q,r,n)=>{if(q.path==='/controller.html')console.log('Phone reached the server from',q.ip);n()});
 app.get('/',(q,r)=>r.redirect('/hub.html'));
-app.get('/healthz',(q,r)=>r.status(200).json({ok:true,app:'ERROR 404'}));
 app.use(express.static(__dirname+'/public'));
 require('./pool')(io,lanIP,PORT);
 require('./cardgames')(io,lanIP,PORT);
+require('./micdrop')(io);
+require('./karaoke')(io,lanIP,PORT);
 // Shared party lobby used by the Game of Throws hub.
 (()=>{
   const ns=io.of('/hub'),lobbies={};
-  const send=g=>ns.to(g.code).emit('state',{code:g.code,players:g.players.map(p=>({id:p.id,name:p.name,online:p.online})),selectedGame:g.selectedGame||null,activeGame:g.activeGame||null,launchRequest:g.launchRequest||null});
+  const send=g=>ns.to(g.code).emit('state',{code:g.code,players:g.players.map(p=>({name:p.name,online:p.online})),activeGame:g.activeGame||null});
   ns.on('connection',s=>{let lobby,player;
     s.on('screen',async ack=>{
       let code;do code=String(Math.floor(1000+Math.random()*9000));while(lobbies[code]);
-      lobby=lobbies[code]={code,screen:s.id,players:[],selectedGame:null,activeGame:null};s.join(code);
-      const url=`${publicBase()}/hub-pad.html?room=${code}`;
+      lobby=lobbies[code]={code,screen:s.id,players:[]};s.join(code);
+      const url=`${publicBase}/hub-pad.html?room=${code}`;
       if(typeof ack==='function')ack({code,url,qr:await QR.toDataURL(url,{width:320,margin:1})});send(lobby);
     });
-    s.on('game:request',d=>{const target=lobby&&player&&player.online?lobby:(lobby&&lobby.screen===s.id?lobby:null);const allowed=['tennis','pool','uno','blackjack'];if(!target||!allowed.includes(d?.game))return;target.activeGame=null;target.selectedGame=null;target.launchRequest={game:d.game,nonce:Date.now()};send(target)});
-    s.on('game:select',d=>{const target=lobbies[String(d?.lobbyCode||'')];const allowed=['tennis','pool','uno','blackjack'];if(!target||!allowed.includes(d?.game)||!/^[0-9]{4}$/.test(String(d?.code||'')))return;target.selectedGame={game:d.game,code:String(d.code)};target.activeGame=target.selectedGame;target.launchRequest=null;send(target)});
-    s.on('game:start',d=>{const target=lobbies[String(d?.lobbyCode||'')];if(!target||!target.selectedGame)return;target.activeGame=target.selectedGame;send(target)});
-    s.on('game:back',d=>{const target=lobbies[String(d?.lobbyCode||'')];if(!target)return;target.activeGame=null;target.selectedGame=null;send(target)});
+    s.on('game:select',d=>{const target=lobbies[String(d?.lobbyCode||'')];const allowed=['tennis','pool','uno','blackjack','micdrop','karaoke'];if(!target||!allowed.includes(d?.game)||!/^\d{4}$/.test(String(d?.code||'')))return;target.activeGame={game:d.game,code:String(d.code)};send(target)});
+    s.on('game:back',d=>{const target=lobbies[String(d?.lobbyCode||'')];if(!target)return;target.activeGame=null;send(target)});
     s.on('join',(d,ack)=>{
       if(typeof ack!=='function')return;const g=lobbies[String(d?.code||'')];
       if(!g)return ack({error:'Lobby not found. Scan the lobby QR again.'});
@@ -151,7 +150,7 @@ io.on('connection',s=>{
   s.on('screen',async ack=>{
     let code;do code=String(Math.floor(1000+Math.random()*9000));while(rooms[code]);
     room=rooms[code]={code,screen:s.id,phase:'lobby',players:[],bot:false,next:1};s.join(code);
-    const url=`${publicBase()}/controller.html?room=${code}`;
+    const url=`${publicBase}/controller.html?room=${code}`;
     ack({code,url,qr:await QR.toDataURL(url,{width:320,margin:1})});send(room);
   });
   s.on('join',(d,ack)=>{
@@ -234,6 +233,6 @@ setInterval(()=>{
 },1000/30);
 srv.on('error',e=>{console.error(e.code==='EADDRINUSE'?`Port ${PORT} is busy. Close the other game window and try again.`:e);process.exit(1);});
 srv.listen(PORT,'0.0.0.0',()=>{
-  console.log(`ERROR 404 running.\nBig screen: ${publicBase()}\nPhone lobby: ${publicBase()}/hub-pad.html`);
+  console.log(`Rally Robots running.\nBig screen: http://localhost:${PORT}\nPhones:     http://${lanIP()}:${PORT}/controller.html`);
   if(process.argv.includes('--open')&&process.platform==='win32')require('child_process').exec(`start "" http://localhost:${PORT}/hub.html`);
 });

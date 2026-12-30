@@ -101,7 +101,7 @@ module.exports=(io,lanIP,PORT)=>{
     s.on('screen',async ack=>{
       let code;do code=String(Math.floor(1000+Math.random()*9000));while(rooms[code]);
       g=rooms[code]={code,screen:s.id,players:[],started:false};rack(g);s.join(code);
-      const base=String(process.env.PUBLIC_URL||`http://${lanIP()}:${PORT}`).replace(/\/$/,'');const url=`${base}/pool-pad.html?room=${code}`;
+      const url=`${(process.env.PUBLIC_URL||`http://${lanIP()}:${PORT}`).replace(/\/$/,'')}/pool-pad.html?room=${code}`;
       ack({url,code,qr:await QR.toDataURL(url,{width:260,margin:1})});send(g);
     });
     s.on('join',(d,ack)=>{

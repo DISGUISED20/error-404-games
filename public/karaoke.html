@@ -1,0 +1,91 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Mic Drop Karaoke</title><style>
+body{margin:0;padding:20px;text-align:center;font-family:system-ui,sans-serif;color:#fff;background:linear-gradient(160deg,#24104f,#7a1f6b);min-height:100vh}
+button,select,a,.file{font:inherit;padding:10px 16px;margin:4px;border:0;border-radius:10px;background:#f3bd55;color:#201030;font-weight:700;text-decoration:none;display:inline-block;cursor:pointer}
+#now{font-size:clamp(2rem,5vw,4rem);min-height:1.4em;margin:30px 0 6px;background:linear-gradient(90deg,#ffe45c var(--p,0%),#fff var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:800}
+#next{font-size:1.6rem;opacity:.6;min-height:1.4em}#qr{width:130px;border-radius:8px}meter{width:300px;height:22px}#cheer{font-size:2rem;min-height:1.4em}
+</style></head><body><h1>🎤 Mic Drop Karaoke</h1><h3 id="title">Pick a song</h3>
+<div id="now"></div><div id="next"></div><div id="cheer"></div>
+<p><select id="list"></select><button id="add">Add to queue</button><button id="play">Play / Pause (Space)</button><button id="skip">Skip (N)</button></p>
+<p>Your own song: <label class="file">Music + .lrc files<input id="files" type="file" accept="audio/*,.lrc" multiple hidden></label></p>
+<p><button id="mic">Turn mic scoring on</button> <meter id="level" max="100"></meter> <b id="score"></b></p>
+<p id="queue"></p><div><img id="qr" alt="Join QR"><br>Room <b id="code">----</b></div>
+<p><button id="hubback" hidden>← Back to party lobby</button><a href="/hub.html">Game lobby</a></p>
+<script src="/socket.io/socket.io.js"></script><script>
+const $=i=>document.getElementById(i),s=io('/karaoke');
+const hubCode=new URLSearchParams(location.search).get('hub'),hub=hubCode?io('/hub'):null;
+if(hub){$('hubback').hidden=false;$('hubback').onclick=()=>{hub.emit('game:back',{lobbyCode:hubCode});window.close()}}
+// Built-in songs are traditional or public domain. Notes are name:beats.
+const songs=[
+{title:'Twinkle, Twinkle, Little Star',bpm:100,lines:[['Twinkle, twinkle, little star,','C C G G A A G:2'],['How I wonder what you are!','F F E E D D C:2'],['Up above the world so high,','G G F F E E D:2'],['Like a diamond in the sky.','G G F F E E D:2'],['Twinkle, twinkle, little star,','C C G G A A G:2'],['How I wonder what you are!','F F E E D D C:2']]},
+{title:'Row, Row, Row Your Boat',bpm:110,lines:[['Row, row, row your boat,','C:1.5 C:1.5 C D:.5 E:1.5'],['Gently down the stream.','E D:.5 E F:.5 G:3'],['Merrily, merrily, merrily, merrily,','c:.5 c:.5 c:.5 G:.5 G:.5 G:.5 E:.5 E:.5 E:.5 C:.5 C:.5 C:.5'],['Life is but a dream.','G F:.5 E D:.5 C:3']]},
+{title:'Jingle Bells',bpm:200,lines:[['Jingle bells, jingle bells,','E E E:2 E E E:2'],['Jingle all the way!','E G C D E:4'],['Oh what fun it is to ride','F F F F F E E'],['In a one-horse open sleigh!','E D D E D:2 G:2']]}];
+const hz={C:261.6,D:293.7,E:329.6,F:349.2,G:392,A:440,B:493.9,c:523.3};
+let queue=[],cur=null,audio=null,ctx=null,t0=0,paused=false,points=0,frames=0,analyser=null,remoteLevel=0,resultText='',lastState=0;
+function publish(){
+  $('list').replaceChildren(...songs.map((x,i)=>new Option(x.title,i)));
+  $('queue').textContent=queue.length?'Up next: '+queue.map(q=>songs[q.i].title+' ('+q.who+')').join(', '):'';
+  s.emit('state',{songs:songs.map(x=>x.title),now:cur?cur.title+' - '+cur.who:'Nothing playing',queue:queue.length,lyric:$('now').textContent||'Waiting for lyrics…',result:resultText});
+}
+function add(i,who){if(!songs[i])return;queue.push({i,who});if(!cur)next();else publish()}
+function stop(){audio?.pause();audio=null;ctx?.close();ctx=null;cur=null;$('now').textContent=$('next').textContent=''}
+function next(){
+  stop();const q=queue.shift();
+  if(!q){$('title').textContent='Pick a song';return publish()}
+  const song=songs[q.i];cur={...song,who:q.who};points=frames=0;paused=false;$('title').textContent=song.title+' - sing it, '+q.who+'!';
+  if(song.url){audio=new Audio(song.url);audio.onended=finish;audio.play().catch(()=>$('title').textContent='Click Play to start '+song.title);}
+  else{
+    ctx=new AudioContext();ctx.resume();const beat=60/song.bpm;let t=2;
+    cur.timed=song.lines.map(([text,notes])=>{
+      const start=t;
+      for(const n of notes.split(' ')){
+        const[k,len=1]=n.split(':'),d=len*beat,o=ctx.createOscillator(),g=ctx.createGain(),at=ctx.currentTime+t;
+        o.type='triangle';o.frequency.value=hz[k];g.gain.setValueAtTime(.25,at);g.gain.exponentialRampToValueAtTime(.01,at+d*.95);
+        o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+d);t+=d;
+      }
+      return{text,start,end:t};
+    });
+  }
+  publish();
+}
+function finish(who){if(!cur)return;const singer=who||cur.who;const sc=frames?Math.max(0,Math.min(100,Math.round(points/frames))):0;resultText=singer+' scored '+sc+'/100';$('cheer').textContent=resultText;$('score').textContent='Final score: '+sc+'/100';$('now').textContent='Performance complete';$('next').textContent='';cur=null;audio?.pause();if(ctx){ctx.close().catch(()=>{});ctx=null}publish();setTimeout(()=>{if(!cur&&queue.length)next()},2500);}
+function toggle(){
+  if(!cur){if(!queue.length)return add(+$('list').value,'Host');return next()}
+  paused=!paused;
+  if(audio){if(audio.paused){paused=false;audio.play()}else audio.pause()}else paused?ctx.suspend():ctx.resume();
+}
+function lrc(text){
+  const out=[];
+  for(const line of text.split('\n')){const m=line.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)/);if(m)out.push({start:+m[1]*60+ +m[2],text:m[3].trim()})}
+  out.sort((a,b)=>a.start-b.start);out.forEach((l,i)=>l.end=out[i+1]?.start??l.start+5);return out;
+}
+$('files').onchange=async e=>{
+  const all=[...e.target.files],words=all.find(f=>/\.lrc$/i.test(f.name)),music=all.find(f=>f!==words);
+  if(!music)return $('title').textContent='Choose a music file (and its .lrc for lyrics).';
+  songs.push({title:music.name.replace(/\.\w+$/,''),url:URL.createObjectURL(music),timed:words?lrc(await words.text()):[]});
+  publish();$('list').value=songs.length-1;e.target.value='';
+};
+$('mic').onclick=async()=>{
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true}}),a=new AudioContext();
+    analyser=a.createAnalyser();a.createMediaStreamSource(stream).connect(analyser);$('mic').textContent='Mic scoring is on';
+  }catch(e){$('mic').textContent='Mic blocked. Open on localhost or HTTPS and allow it.'}
+};
+(function draw(){
+  requestAnimationFrame(draw);
+  let loud=0;
+  if(analyser){const d=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(d);loud=Math.min(100,Math.sqrt(d.reduce((n,v)=>n+(v-128)**2,0)/d.length)*4);$('level').value=loud}
+  if(!cur||!cur.timed)return;
+  const t=audio?audio.currentTime:ctx.currentTime,i=cur.timed.findIndex(l=>t<l.end),line=cur.timed[i];
+  if(!line){if(cur.timed.length)finish(cur.who);return}
+  const on=t>=line.start;
+  $('now').textContent=on?line.text:'♪ ♪ ♪';$('next').textContent=on?cur.timed[i+1]?.text||'':line.text;
+  $('now').style.setProperty('--p',(on?(t-line.start)/(line.end-line.start)*100:0)+'%');
+  const active=Math.max(loud,remoteLevel);if(on&&!paused){frames++;points+=active;$('score').textContent='Live score: '+Math.min(100,Math.round(points/frames))+'/100'}
+  const now=Date.now();if(now-lastState>120){lastState=now;s.emit('state',{songs:songs.map(x=>x.title),now:cur.title+' - '+cur.who,queue:queue.length,lyric:$('now').textContent,result:resultText})}
+})();
+s.on('connect',()=>s.emit('screen',r=>{$('code').textContent=r.code;$('qr').src=r.qr;publish();if(hub)hub.emit('game:select',{game:'karaoke',code:r.code,lobbyCode:hubCode})}));
+s.on('do',d=>{if(d.a==='add')add(d.song,d.name);if(d.a==='play')toggle();if(d.a==='skip')next();if(d.a==='finish')finish(d.name);if(d.a==='cheer')$('cheer').textContent='👏 '+d.name+' cheers!'});
+s.on('mic',d=>{remoteLevel=Math.max(0,Math.min(100,Number(d.level)||0));});
+$('add').onclick=()=>add(+$('list').value,'Host');$('play').onclick=e=>{e.target.blur();toggle()};$('skip').onclick=next;
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle()}if(e.code==='KeyN')next()});
+</script></body></html>

@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Karaoke remote</title><style>
+body{margin:0;padding:16px;text-align:center;font:17px system-ui;color:#fff;background:#3a155f}#lyrics{font-size:clamp(30px,8vw,54px);font-weight:800;line-height:1.2;min-height:180px;display:grid;place-items:center;background:#241331;border-radius:18px;padding:20px;margin:18px 0}#result{font-size:32px;font-weight:900}#level{width:100%;height:20px}
+button,input{font:inherit;width:100%;padding:13px;margin:6px 0;border:0;border-radius:10px;box-sizing:border-box}button{background:#f3bd55;color:#201030;font-weight:700}
+</style></head><body><h2>🎤 Karaoke remote</h2><p id="msg">Connecting...</p>
+<form id="f"><input id="name" maxlength="14" placeholder="Your name" required><button>Join</button></form>
+<div id="pad" hidden><div id="lyrics">Waiting for the song lyrics…</div><div id="result"></div><div id="songs"></div><button data-a="play">Play / Pause</button><button data-a="skip">Skip</button><button id="mic">Enable phone microphone</button><meter id="level" min="0" max="100" value="0"></meter><button data-a="finish">Finish performance &amp; show score</button><button data-a="cheer">👏 Cheer</button></div>
+<script src="/socket.io/socket.io.js"></script><script>
+const $=i=>document.getElementById(i),q=new URLSearchParams(location.search),code=q.get('room'),s=io('/karaoke');let joined=false, micStream=null,micCtx=null,micAnalyser=null,micTimer=null;
+$('name').value=q.get('name')||'';
+function join(){s.emit('join',{code,name:$('name').value},r=>{if(r.error){$('msg').textContent=r.error;return}joined=true;$('f').hidden=true;$('pad').hidden=false})}
+$('f').onsubmit=e=>{e.preventDefault();join()};
+s.on('connect',()=>{$('msg').textContent='Room '+code;if(joined||$('name').value)join()});
+s.on('closed',()=>$('msg').textContent='Karaoke closed. Scan the new QR code.');
+s.on('state',g=>{
+  $('msg').textContent=g.now+(g.queue?' | '+g.queue+' waiting':'');
+  $('lyrics').textContent=g.lyric||'♪'; $('result').textContent=g.result||'';
+  $('songs').replaceChildren(...(g.songs||[]).map((t,i)=>{const b=document.createElement('button');b.textContent='Queue: '+t;b.onclick=()=>s.emit('do',{a:'add',song:i});return b}));
+});
+$('mic').onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Microphone requires HTTPS or localhost');micStream=await navigator.mediaDevices.getUserMedia({audio:true});micCtx=new (window.AudioContext||window.webkitAudioContext)();micAnalyser=micCtx.createAnalyser();micCtx.createMediaStreamSource(micStream).connect(micAnalyser);const data=new Uint8Array(micAnalyser.fftSize);$('mic').textContent='Phone microphone active';micTimer=setInterval(()=>{micAnalyser.getByteTimeDomainData(data);const rms=Math.sqrt(data.reduce((a,v)=>a+(v-128)**2,0)/data.length);const level=Math.min(100,Math.round(rms*1.8));$('level').value=level;s.emit('mic',level)},100)}catch(e){$('msg').textContent=e.message||'Microphone permission denied. Open the HTTPS site and allow microphone.'}};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>s.emit('do',{a:b.dataset.a}));
+</script></body></html>
