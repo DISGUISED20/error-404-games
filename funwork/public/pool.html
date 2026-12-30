@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Cue the Drama — 8-Ball Pool</title><link rel="stylesheet" href="style.css">
+<h2 id="msg">Creating a room...</h2><canvas id="c" width="1080" height="580" style="position:static;display:block;margin:auto;max-width:100%;z-index:0"></canvas>
+<div id="join"><img id="qr" alt="QR code to join" style="width:150px"><br>Room <b id="code"></b></div><button id="hubback" onclick="returnToHub()" hidden>Back to party lobby</button><a href="/hub.html">Back to menu</a><script>if(new URLSearchParams(location.search).has('hub'))document.getElementById('hubback').hidden=false;</script>
+<script src="/socket.io/socket.io.js"></script><script>
+const hubCode=new URLSearchParams(location.search).get('hub'),hubSocket=hubCode?io('/hub'):null;function publishHubGame(code){if(hubSocket)hubSocket.emit('game:select',{game:'pool',code:String(code),lobbyCode:hubCode})}function returnToHub(){if(hubSocket)hubSocket.emit('game:back',{lobbyCode:hubCode});window.close();}
+
+const $=i=>document.getElementById(i),s=io('/pool'),x=$('c').getContext('2d');
+const hue=['#fff','#f5c518','#1e63d6','#d92d2d','#6b2fa0','#f07b16','#138a4e','#8b1e2d','#111'];
+s.on('connect',()=>s.emit('screen',r=>{$('qr').src=r.qr;$('code').textContent=r.code;publishHubGame(r.code);if(hubCode)$('join').hidden=true}));
+function disc(X,Y,r,c){x.fillStyle=c;x.beginPath();x.arc(X,Y,r,0,7);x.fill()}
+s.on('state',g=>{
+  $('join').hidden=g.started;
+  const names=t=>g.players.filter(p=>p.team===t).map(p=>p.name).join(' & ')+(g.group[t]?' ('+g.group[t]+')':'');
+  $('msg').textContent=g.started?g.msg+'   |   '+names(0)+' vs '+names(1)+(g.guide?'   |   Power '+Math.round(g.power*100)+'%  Curve '+Math.round(g.spin*100):''):g.players.length?g.players.length+' of 8 joined. First player presses Start':'Scan to join (1 to 8 players)';
+  x.fillStyle='#6d3f1f';x.fillRect(0,0,1080,580);x.fillStyle='#0f7a5a';x.fillRect(40,40,1000,500);
+  for(const[a,b]of[[0,0],[500,0],[1000,0],[0,500],[500,500],[1000,500]])disc(a+40,b+40,26,'#000');
+  for(const[n,X,Y]of g.balls){
+    const cx=X+40,cy=Y+40,c=hue[n>8?n-8:n];
+    disc(cx,cy,12,n>8?'#fff':c);
+    if(n>8){x.save();x.beginPath();x.arc(cx,cy,12,0,7);x.clip();x.fillStyle=c;x.fillRect(cx-12,cy-6,24,12);x.restore()}
+    if(n){disc(cx,cy,6,'#fff');x.fillStyle='#000';x.font='bold 9px sans-serif';x.textAlign='center';x.fillText(n,cx,cy+3)}
+  }
+  const q=g.guide,cue=g.balls.find(b=>b[0]===0);if(!q||!cue)return;
+  const line=(pts,color)=>{x.strokeStyle=color;x.lineWidth=2;x.setLineDash([7,6]);x.beginPath();pts.forEach(([a,b],i)=>i?x.lineTo(a+40,b+40):x.moveTo(a+40,b+40));x.stroke();x.setLineDash([])};
+  line(q.cue,'#fff');line(q.obj,'#ffe45c');
+  if(q.at){x.strokeStyle='#fff';x.beginPath();x.arc(q.at[0]+40,q.at[1]+40,12,0,7);x.stroke()}
+  x.save();x.translate(cue[1]+40,cue[2]+40);x.rotate(g.angle);
+  const back=18+g.power*110;
+  x.fillStyle='#e8c48a';x.beginPath();x.moveTo(-back,-2.5);x.lineTo(-back-330,-6);x.lineTo(-back-330,6);x.lineTo(-back,2.5);x.fill();
+  x.fillStyle='#3b2210';x.fillRect(-back-330,-6,90,12);x.fillStyle='#4aa3ff';x.fillRect(-back-1,-2.5,5,5);x.restore();
+});
+</script>
+<script src="keys.js"></script>

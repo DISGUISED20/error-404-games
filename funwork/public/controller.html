@@ -1,0 +1,89 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Rally Hard controller — ERROR 404</title><link rel="stylesheet" href="style.css">
+<h1>Rally Hard</h1><p id="status">Connecting... Phone and PC must be on the same Wi-Fi.</p>
+<form id="f"><input id="name" maxlength="12" placeholder="Your name" required><button>Join</button></form>
+<div id="pad" hidden><h2 id="who"></h2><div id="teams"><button data-t="Red">Join Red</button><button data-t="Blue">Join Blue</button></div><button id="mode"></button><button id="size"></button><button id="ready">Ready</button><button id="go">Start</button><button id="back">Back to lobby</button></div>
+<div id="play" hidden><div id="stick" aria-label="Movement joystick"><i id="knob"></i></div><div id="tag"></div><button id="hit" aria-label="Swipe here to hit">SWIPE<br>to hit</button><button id="exit">Lobby</button><button id="again" style="position:absolute;top:10px;left:40%">Play again</button><section id="rotatePrompt"><div class="rotateCard"><div class="rotateIcon">↻</div><h2>Rotate your phone</h2><p>Turn your phone sideways for the full tennis controller.</p><button id="rotateNow" type="button">Use landscape mode</button><button id="rotateDismiss" type="button">Continue anyway</button></div></section></div>
+<p><label style="display:inline-block;background:#ffe08a;color:#2d174f;padding:12px 22px;border-radius:16px">Scan QR again<input id="cam" type="file" accept="image/*" capture="environment" hidden></label></p>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="/socket.io/socket.io.js"></script><script>
+const $=i=>document.getElementById(i),params=new URLSearchParams(location.search),code=params.get('room'),presetName=params.get('name');
+if(typeof io==='undefined')$('status').textContent='Could not load the game. Reload this page.';
+let id,n,joined=false;
+try{id=localStorage.rrid;$('name').value=presetName||localStorage.rrname||''}catch(e){}
+id=id||Math.random().toString(36).slice(2);try{localStorage.rrid=id}catch(e){}
+const s=io();
+function join(){s.emit('join',{code,id,name:$('name').value},r=>{
+  if(r.error){$('status').textContent=r.error;return}
+  n=r.n;joined=true;$('f').hidden=true;$('pad').hidden=false;$('status').textContent='Connected to room '+code;
+})}
+$('f').onsubmit=e=>{e.preventDefault();try{localStorage.rrname=$('name').value}catch(x){}join()};
+s.on('connect',()=>{$('status').textContent=code?'Server reached. Room '+code:'No room code. Scan the QR code.';if(joined)join();else if(presetName){$('name').value=presetName;$('f').requestSubmit()}});
+s.on('connect_error',()=>$('status').textContent='Cannot reach the PC. Check Wi-Fi and Windows Firewall, then retry.');
+s.on('disconnect',()=>$('status').textContent='Disconnected. Reconnecting...');
+s.on('closed',()=>{$('status').textContent='The room closed. Scan the new QR code.';$('pad').hidden=true;joined=false});
+s.on('state',g=>{
+  const p=g.players.find(x=>x.n===n);if(!p)return;
+  const host=g.hostN===n,lobby=g.phase==='lobby',size=t=>g.players.filter(x=>x.team===t).length;
+  $('who').textContent=p.name+', '+p.team+' team';
+  document.body.style.background=p.team==='Red'?'#b92c49':'#1f5db5';
+  $('teams').hidden=!lobby||g.mode==='cpu';
+  $('mode').hidden=!(host&&lobby);$('size').hidden=!(host&&lobby);$('size').textContent='Players per side: '+g.size+' (tap to change)';$('mode').textContent=g.mode==='cpu'?'Mode: Vs CPU (tap for Friends)':'Mode: Friends (tap for Vs CPU)';
+  $('mode').disabled=g.mode!=='cpu'&&g.players.length>4;
+  const wasPlaying=!$('play').hidden;$('play').hidden=lobby;$('exit').hidden=!host;$('tag').textContent=p.name+', '+p.team;$('play').style.background=p.team==='Red'?'#b92c49':'#1f5db5';if(!lobby&&!wasPlaying&&matchMedia('(orientation: portrait)').matches)$('rotatePrompt').classList.add('show');
+  document.querySelectorAll('[data-t]').forEach(b=>b.disabled=p.team===b.dataset.t||size(b.dataset.t)>=4);
+  $('go').hidden=!(host&&lobby);$('ready').hidden=host||!lobby;$('ready').textContent=p.ready?'Ready ✓ (tap to undo)':'Ready';
+  $('go').disabled=!g.allReady;$('again').hidden=!(host&&g.over);
+  $('go').textContent=!g.allReady?'Waiting for players':g.mode==='cpu'?'Start vs CPU':size('Red')&&size('Blue')?'Start':'Start against a bot';
+  $('back').hidden=!(host&&!lobby);
+});
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>s.emit('team',b.dataset.t));
+const stick=$('stick'),knob=$('knob');let finger=null,v={x:0,y:0};
+function aim(e){
+  const r=stick.getBoundingClientRect(),R=r.width/2;let x=(e.clientX-r.left-R)/R,y=(e.clientY-r.top-R)/R;
+  const l=Math.max(1,Math.hypot(x,y));v={x:x/l,y:y/l};knob.style.transform=`translate(${v.x*R*.6}px,${v.y*R*.6}px)`;
+}
+stick.onpointerdown=e=>{finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
+stick.onpointermove=e=>{if(e.pointerId===finger)aim(e)};
+stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=()=>{finger=null;v={x:0,y:0};knob.style.transform='';s.emit('move',v)};
+setInterval(()=>{if(finger!==null)s.emit('move',v)},50);
+let swipe=null;const pad=$('hit');
+pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);swipe={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()}};
+pad.onpointerup=e=>{
+  if(!swipe||e.pointerId!==swipe.id)return;
+  const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y,len=Math.hypot(dx,dy);
+  const speed=len/Math.max(30,performance.now()-swipe.t)/innerWidth*1000;swipe=null;
+  s.emit('hit',len<20?{x:0,power:.35}:{x:dx/len,power:Math.max(0,Math.min(1,(speed-.3)/2.2))});
+};
+pad.onpointercancel=()=>swipe=null;
+$('size').onclick=()=>s.emit('size');$('ready').onclick=()=>s.emit('ready');$('again').onclick=()=>s.emit('again');
+s.on('feedback',t=>{navigator.vibrate?.(t==='Perfect'?80:35);$('tag').textContent=t+'!'});
+$('cam').onchange=async e=>{
+  try{
+    const img=await createImageBitmap(e.target.files[0]),k=Math.min(1,1200/Math.max(img.width,img.height));
+    const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+    const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);
+    const found=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+    if(found&&/^http:\/\/[^/]+\/controller\.html\?room=\d{4}$/.test(found.data))location.href=found.data;
+    else alert('No game QR code found. Fill the photo with the code and try again.');
+  }catch(err){alert('Could not read the photo. Use your camera app to scan the code instead.')}
+  e.target.value='';
+};
+$('exit').onclick=()=>s.emit('lobby');
+$('go').onclick=()=>s.emit('start');$('back').onclick=()=>s.emit('lobby');
+$('rotateNow').onclick=async()=>{try{await screen.orientation?.lock?.('landscape')}catch(e){};if(matchMedia('(orientation: landscape)').matches)$('rotatePrompt').classList.remove('show');else $('rotatePrompt').querySelector('p').textContent='If your phone does not rotate automatically, turn it sideways and keep auto-rotate enabled.'};
+$('rotateDismiss').onclick=()=>$('rotatePrompt').classList.remove('show');
+addEventListener('orientationchange',()=>{if(matchMedia('(orientation: landscape)').matches)$('rotatePrompt').classList.remove('show')});
+</script>
+<style>
+html,body{overscroll-behavior:none}
+#play{gap:3vw;padding:3vw 5vw}
+#play #stick{width:44vmin;height:44vmin;min-width:176px;min-height:176px;flex:0 0 auto;border:3px solid #ffffff30;box-shadow:0 12px 35px #0005}
+#play #knob{width:48%;height:48%;background:radial-gradient(circle at 35% 30%,#fff,#cbd5e1 70%);box-shadow:0 5px 14px #0007}
+#play #hit{width:52vmin;height:52vmin;min-width:190px;min-height:190px;max-width:52vw;max-height:82vh;aspect-ratio:1/1;flex:0 0 auto;border-radius:24px;font-size:clamp(1.4rem,3.5vmin,2.6rem);line-height:1.2;box-shadow:0 14px 35px #0006;border:4px solid #ffffff45}
+#play #hit:active{transform:scale(.97);opacity:.88}
+#play #tag{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-weight:800;text-shadow:0 2px 5px #000;pointer-events:none}
+#rotatePrompt{display:none;position:fixed;inset:0;z-index:10;background:#080d16ed;align-items:center;justify-content:center;padding:20px}
+#rotatePrompt.show{display:flex}.rotateCard{width:min(440px,92vw);padding:25px;border-radius:22px;background:#1b2638;border:1px solid #ffffff35;box-shadow:0 20px 60px #0009}.rotateIcon{font-size:64px;color:#ffe08a;line-height:1}.rotateCard h2{margin:10px 0}.rotateCard p{color:#d5deeb}.rotateCard button{display:block;width:100%;margin-top:12px}.rotateCard #rotateDismiss{background:#35445a;color:#fff}
+@media (orientation:landscape){#play{padding:2vw 5vw}#play #stick{width:46vmin;height:46vmin}#play #hit{width:54vmin;height:54vmin;max-height:84vh;max-width:54vh}}
+@media (orientation:portrait){#play{padding:4vw;gap:2vw}#play #stick{width:35vmin;height:35vmin;min-width:130px;min-height:130px}#play #hit{width:42vmin;height:42vmin;min-width:150px;min-height:150px}}
+</style>

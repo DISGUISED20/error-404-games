@@ -1,0 +1,17 @@
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:16px;font:18px 'Trebuchet MS',sans-serif;text-align:center;color:#fff;background:linear-gradient(#41246d,#c2477a 60%,#ff9e55);touch-action:manipulation}
+h1{margin:0;font-size:2.8rem;color:#ffe08a;text-shadow:0 5px #41246d}
+button,input{font:inherit;border:0;border-radius:16px;padding:12px 22px;margin:4px}button{background:#ffe08a;color:#2d174f;font-weight:bold}button:disabled{opacity:.4}
+.row{display:flex;flex-wrap:wrap;gap:20px;justify-content:center;align-items:flex-start}
+.team{min-width:230px;padding:12px;border-radius:24px;background:#d93655}.team.Blue{background:#2671d9}
+.bot{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:1.3rem}
+.face{width:44px;height:36px;border-radius:14px;background:#fff;position:relative}
+.face:before{content:'';position:absolute;inset:9px 7px;border-radius:9px;background:radial-gradient(circle at 25% 50%,#5ff 4px,#2d174f 5px 45%,transparent 0),radial-gradient(circle at 75% 50%,#5ff 4px,#2d174f 5px)}
+img{border-radius:16px;max-width:240px}a{color:#fff}[hidden]{display:none!important}
+
+#play{position:fixed;inset:0;display:flex;align-items:center;justify-content:space-between;padding:5vw;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2}
+#stick{width:38vmin;height:38vmin;min-width:140px;min-height:140px;border-radius:50%;background:#0004;display:grid;place-items:center;touch-action:none}
+#knob{width:45%;height:45%;border-radius:50%;background:#fff;pointer-events:none}
+#hit{width:38vmin;height:38vmin;min-width:130px;min-height:130px;border-radius:50%;font-size:2rem;touch-action:none}
+#hit:active{transform:scale(.92)}#exit{position:absolute;bottom:10px;left:50%;transform:translateX(-50%)}
+canvas{position:fixed;inset:0;display:none;z-index:-1}.play canvas{display:block}.play .team,.play h1,.play #msg,#hud{display:none}.play #hud{display:block;position:fixed;top:12px;left:0;right:0;text-shadow:0 2px 4px #000}
+.play #join{position:fixed;right:8px;bottom:8px;font-size:10px}.play #join img{width:90px}.play #url{display:none}
