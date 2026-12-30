@@ -1,20 +1,367 @@
+
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ERROR 404 — Party Lobby</title><link rel="stylesheet" href="style.css"><style>
-:root{color-scheme:dark}body{max-width:1100px;margin:auto;padding:24px;background:radial-gradient(circle at top,#253b58,#101522 65%);color:#f5f7fb;font-family:system-ui,sans-serif}h1{font-size:clamp(2.4rem,6vw,5rem);margin:8px 0} .tag{color:#b8c8df}.layout{display:grid;grid-template-columns:minmax(240px,1fr) 2fr;gap:22px}.panel,.game{background:#1b2638;border:1px solid #3c4d66;border-radius:18px;padding:20px}.panel{text-align:center}.panel img{width:min(100%,230px);background:white;padding:8px;border-radius:12px}.players{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.player{background:#26364c;padding:12px;border-radius:12px}.online{color:#79e2a8}.offline{color:#ffb2a7}.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.game{display:flex;flex-direction:column;gap:9px}.game h3{font-size:1.4rem;margin:0}.game p{color:#c1cee0;flex:1}.game a,button{display:inline-block;background:#f3bd55;color:#18202d;padding:11px 16px;border:0;border-radius:10px;font-weight:800;text-decoration:none;cursor:pointer}.muted{color:#aab9cc;font-size:.9rem}.status{min-height:26px;color:#f3bd55}@media(max-width:700px){.layout{grid-template-columns:1fr}}
-</style></head><body>
-<div class="tag">THE MULTIPLAYER ARCADE</div><h1>ERROR 404</h1><p class="tag">One screen. Your crew. Questionable sportsmanship.</p>
-<div class="layout"><section class="panel"><h2>Party lobby</h2><p>Scan to join this lobby</p><img id="qr" alt="Lobby QR code"><h2>Room <span id="code">----</span></h2><div id="joinurl" class="muted"></div><p class="status" id="status">Creating lobby…</p><button id="refresh">Refresh lobby code</button></section>
-<section class="panel"><h2>Crew check</h2><p><strong id="count">0</strong> people in the lobby</p><div class="players" id="players"><p class="muted">Waiting for your crew…</p></div><p class="muted">Players join here first. Choose a game below when everyone is ready.</p></section></div>
-<h2>Pick your poison</h2><div class="games">
-<article class="game"><h3>🤖 Rally Hard</h3><p>Robot tennis: serve hard, miss harder.</p><a data-game="tennis" href="/index.html" target="_blank" rel="noopener">Play robot tennis</a></article>
-<article class="game"><h3>🎱 Cue the Drama</h3><p>8-ball pool: line up shots and cue the chaos.</p><a data-game="pool" href="/pool.html" target="_blank" rel="noopener">Play 8-ball pool</a></article>
-<article class="game"><h3>🃏 UNO What I Mean</h3><p>UNO: match cards, stack trouble, reverse friendships.</p><a data-game="uno" href="/uno.html" target="_blank" rel="noopener">Play UNO</a></article>
-<article class="game"><h3>🂡 Blackjackpot</h3><p>Blackjack: beat 21 without betting your dignity.</p><a data-game="blackjack" href="/blackjack.html" target="_blank" rel="noopener">Play Blackjack</a></article>
-<article class="game"><h3>🎤 Mic Drop</h3><p>Karaoke: sing like a superstar, sound like a software error.</p><a data-game="karaoke" href="/karaoke.html" target="_blank" rel="noopener">Grab the mic</a></article>
-</div><p class="muted">Scan the lobby QR once. Your phone will switch to whichever game the host opens — no new QR scan between games.</p>
-<script src="/socket.io/socket.io.js"></script><script>
-const $=id=>document.getElementById(id),s=io('/hub');let lobbyCode='';
-function create(){ $('status').textContent='Creating lobby…';s.emit('screen',r=>{if(!r||r.error){$('status').textContent=r?.error||'Could not create lobby';return}lobbyCode=r.code;$('qr').src=r.qr;$('code').textContent=r.code;$('joinurl').textContent=r.url;document.querySelectorAll('[data-game]').forEach(a=>a.href=a.getAttribute('href').split('?')[0]+'?hub='+lobbyCode);$('status').textContent='Lobby open — invite your crew';});}
-s.on('state',g=>{if(g.code!==lobbyCode)return;$('count').textContent=g.players.length;$('players').replaceChildren(...(g.players.length?g.players.map(p=>{const d=document.createElement('div');d.className='player';const n=document.createElement('strong');n.textContent=p.name;const st=document.createElement('div');st.className=p.online?'online':'offline';st.textContent=p.online?'● Joined':'○ Disconnected';d.append(n,st);return d}):[Object.assign(document.createElement('p'),{className:'muted',textContent:'Waiting for your crew…'})]));if(g.activeGame)$('status').textContent='Now playing: '+({tennis:'Rally Hard',pool:'Cue the Drama',uno:'UNO What I Mean',blackjack:'Blackjackpot',micdrop:'Mic Drop',karaoke:'Mic Drop Karaoke'}[g.activeGame.game]||g.activeGame.game);else $('status').textContent='Lobby open — invite your crew';});
-s.on('disconnect',()=>$('status').textContent='Connection lost. Reconnecting…');$('refresh').onclick=()=>create();s.on('connect',create);
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERROR 404 — Party Lobby</title>
+<link rel="stylesheet" href="style.css">
+
+<style>
+:root {
+  color-scheme: dark;
+}
+
+body {
+  max-width: 1100px;
+  margin: auto;
+  padding: 24px;
+  background: radial-gradient(circle at top,#253b58,#101522 65%);
+  color: #f5f7fb;
+  font-family: system-ui,sans-serif;
+}
+
+h1 {
+  font-size: clamp(2.4rem,6vw,5rem);
+  margin: 8px 0;
+}
+
+.tag {
+  color: #b8c8df;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(240px,1fr) 2fr;
+  gap: 22px;
+}
+
+.panel,.game {
+  background: #1b2638;
+  border: 1px solid #3c4d66;
+  border-radius: 18px;
+  padding: 20px;
+}
+
+.panel {
+  text-align: center;
+}
+
+.panel img {
+  width: min(100%,230px);
+  background: white;
+  padding: 8px;
+  border-radius: 12px;
+}
+
+.players {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(170px,1fr));
+  gap: 10px;
+}
+
+.player {
+  background: #26364c;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.online {
+  color: #79e2a8;
+}
+
+.offline {
+  color: #ffb2a7;
+}
+
+.games {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(210px,1fr));
+  gap: 14px;
+}
+
+.game {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.game h3 {
+  font-size: 1.4rem;
+  margin: 0;
+}
+
+.game p {
+  color: #c1cee0;
+  flex: 1;
+}
+
+.game a,button {
+  display: inline-block;
+  background: #f3bd55;
+  color: #18202d;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  text-align: center;
+}
+
+.game a:hover,button:hover {
+  background: #ffd477;
+}
+
+.muted {
+  color: #aab9cc;
+  font-size: .9rem;
+}
+
+.status {
+  min-height: 26px;
+  color: #f3bd55;
+}
+
+@media(max-width:700px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="tag">THE MULTIPLAYER ARCADE</div>
+
+<h1>ERROR 404</h1>
+
+<p class="tag">
+One screen. Your crew. Questionable sportsmanship.
+</p>
+
+<div class="layout">
+
+<section class="panel">
+
+<h2>Party lobby</h2>
+
+<p>Scan to join this lobby</p>
+
+<img id="qr" alt="Lobby QR code">
+
+<h2>Room <span id="code">----</span></h2>
+
+<div id="joinurl" class="muted"></div>
+
+<p class="status" id="status">
+Creating lobby…
+</p>
+
+<button id="refresh">
+Refresh lobby code
+</button>
+
+</section>
+
+<section class="panel">
+
+<h2>Crew check</h2>
+
+<p>
+<strong id="count">0</strong> people in the lobby
+</p>
+
+<div class="players" id="players">
+<p class="muted">Waiting for your crew…</p>
+</div>
+
+<p class="muted">
+Players join here first. Choose a game below when everyone is ready.
+</p>
+
+</section>
+
+</div>
+
+<h2>Pick your poison</h2>
+
+<div class="games">
+
+<article class="game">
+<h3>🤖 Rally Hard</h3>
+<p>Robot tennis: serve hard, miss harder.</p>
+<a data-game="tennis" href="/index.html">
+Play robot tennis
+</a>
+</article>
+
+<article class="game">
+<h3>🎱 Cue the Drama</h3>
+<p>8-ball pool: line up shots and cue the chaos.</p>
+<a data-game="pool" href="/pool.html">
+Play 8-ball pool
+</a>
+</article>
+
+<article class="game">
+<h3>🃏 UNO What I Mean</h3>
+<p>UNO: match cards, stack trouble, reverse friendships.</p>
+<a data-game="uno" href="/uno.html">
+Play UNO
+</a>
+</article>
+
+<article class="game">
+<h3>🂡 Blackjackpot</h3>
+<p>Blackjack: beat 21 without betting your dignity.</p>
+<a data-game="blackjack" href="/blackjack.html">
+Play Blackjack
+</a>
+</article>
+
+<article class="game">
+<h3>🎤 Mic Drop</h3>
+<p>Karaoke: sing like a superstar, sound like a software error.</p>
+<a data-game="karaoke" href="/karaoke.html">
+Grab the mic
+</a>
+</article>
+
+</div>
+
+<p class="muted">
+Scan the lobby QR once. Your phone will switch to whichever game
+the host opens — no new QR scan between games.
+</p>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const s = io('/hub');
+
+let lobbyCode = '';
+
+const gameNames = {
+  tennis: 'Rally Hard',
+  pool: 'Cue the Drama',
+  uno: 'UNO What I Mean',
+  blackjack: 'Blackjackpot',
+  karaoke: 'Mic Drop',
+  micdrop: 'Mic Drop'
+};
+
+function create() {
+
+  $('status').textContent = 'Creating lobby…';
+
+  s.emit('screen', r => {
+
+    if (!r || r.error) {
+      $('status').textContent =
+        r?.error || 'Could not create lobby';
+      return;
+    }
+
+    lobbyCode = r.code;
+
+    $('qr').src = r.qr;
+
+    $('code').textContent = r.code;
+
+    $('joinurl').textContent = r.url;
+
+    document.querySelectorAll('[data-game]').forEach(a => {
+
+      const base = a.getAttribute('href').split('?')[0];
+
+      a.href = base + '?hub=' + encodeURIComponent(lobbyCode);
+
+    });
+
+    $('status').textContent =
+      'Lobby open — invite your crew';
+
+  });
+
+}
+
+s.on('state', g => {
+
+  if (g.code !== lobbyCode) return;
+
+  $('count').textContent = g.players.length;
+
+  $('players').replaceChildren(
+
+    ...(g.players.length
+
+      ? g.players.map(p => {
+
+          const d = document.createElement('div');
+
+          d.className = 'player';
+
+          const n = document.createElement('strong');
+
+          n.textContent = p.name;
+
+          const st = document.createElement('div');
+
+          st.className = p.online ? 'online' : 'offline';
+
+          st.textContent = p.online
+            ? '● Joined'
+            : '○ Disconnected';
+
+          d.append(n,st);
+
+          return d;
+
+        })
+
+      : [
+          Object.assign(document.createElement('p'), {
+            className: 'muted',
+            textContent: 'Waiting for your crew…'
+          })
+        ]
+
+    )
+
+  );
+
+  if (g.activeGame) {
+
+    const game = g.activeGame.game;
+
+    $('status').textContent =
+      'Now playing: ' + (gameNames[game] || game);
+
+  } else {
+
+    $('status').textContent =
+      'Lobby open — invite your crew';
+
+  }
+
+});
+
+s.on('disconnect', () => {
+
+  $('status').textContent =
+    'Connection lost. Reconnecting…';
+
+});
+
+$('refresh').onclick = () => create();
+
+s.on('connect', create);
+
+</script>
+
+</body>
+</html>
